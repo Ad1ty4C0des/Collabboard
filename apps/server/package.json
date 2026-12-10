@@ -19,11 +19,14 @@
   },
   "dependencies": {
     "@collabboard/shared": "*",
+    "@prisma/client": "^6.19.3",
     "cookie-parser": "^1.4.7",
     "express": "^5.3.0",
     "helmet": "^8.3.1",
+    "ioredis": "^5.11.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
+    "prisma": "^6.19.3",
     "zod": "^3.25.76"
   },
   "devDependencies": {

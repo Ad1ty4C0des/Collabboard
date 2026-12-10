@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
+import { Prisma } from '@prisma/client';
 import { env } from '../env';
 import { AppError } from '../lib/errors';
 import { logger } from '../lib/logger';
@@ -26,7 +27,24 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: 'Malformed JSON' } });
     return;
   }
-  // Prisma error codes (P2002, P2025, P2023, P2003) will be added in Step 0.2/1.3.
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2002') {
+      res.status(409).json({ error: { code: 'CONFLICT', message: 'Already exists' } });
+      return;
+    }
+    if (err.code === 'P2025' || err.code === 'P2023') {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Resource not found' } });
+      return;
+    }
+    if (err.code === 'P2003') {
+      res
+        .status(400)
+        .json({
+          error: { code: 'VALIDATION_FAILED', message: 'A referenced resource does not exist' },
+        });
+      return;
+    }
+  }
   (req.log ?? logger).error({ err }, 'unhandled error');
   const stack = env.NODE_ENV === 'production' ? undefined : (err as Error).stack;
   res
