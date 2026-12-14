@@ -1,0 +1,270 @@
+// CollabBoard ERD. Source of truth: docs/SPEC.md Section 6.2.
+// Paste into https://dbdiagram.io, then export the diagram as docs/erd.png.
+
+Project collabboard {
+  database_type: 'PostgreSQL'
+  Note: '''
+  - UUID primary keys and timestamptz(3) on every table.
+  - Board.workspaceId, Task.workspaceId and Task.boardId are denormalized on purpose: they never change, so authorization and search need no joins.
+  - position columns are TEXT fractional keys, sorted with COLLATE "C" (never floats).
+  - Tasks are soft-deleted (deletedAt); everything else is hard-deleted.
+  '''
+}
+
+Enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+Enum Priority {
+  NONE
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// ---------- Users and auth ----------
+
+Table User {
+  id uuid [pk]
+  email text [unique, not null, note: 'always stored lower-case']
+  name text [not null]
+  passwordHash text [not null]
+  avatarColor text [not null, default: '#6366f1']
+  createdAt timestamptz [not null, default: `now()`]
+  updatedAt timestamptz [not null]
+}
+
+Table RefreshToken {
+  id uuid [pk]
+  userId uuid [not null]
+  familyId uuid [not null, note: 'one family per login; rotation keeps the family']
+  tokenHash text [unique, not null, note: 'sha256 of the opaque token']
+  expiresAt timestamptz [not null]
+  revokedAt timestamptz
+  replacedById uuid
+  userAgent text
+  createdAt timestamptz [not null, default: `now()`]
+
+  indexes {
+    familyId
+    userId
+  }
+}
+
+// ---------- Workspaces and membership ----------
+
+Table Workspace {
+  id uuid [pk]
+  name text [not null]
+  createdAt timestamptz [not null, default: `now()`]
+  updatedAt timestamptz [not null]
+}
+
+Table WorkspaceMember {
+  id uuid [pk]
+  workspaceId uuid [not null]
+  userId uuid [not null]
+  role Role [not null]
+  createdAt timestamptz [not null, default: `now()`]
+  updatedAt timestamptz [not null]
+
+  indexes {
+    (workspaceId, userId) [unique]
+    userId
+  }
+}
+
+Table Invitation {
+  id uuid [pk]
+  workspaceId uuid [not null]
+  email text [not null]
+  role Role [not null]
+  tokenHash text [unique, not null]
+  invitedById uuid [not null]
+  expiresAt timestamptz [not null]
+  acceptedAt timestamptz
+  revokedAt timestamptz
+  createdAt timestamptz [not null, default: `now()`]
+  updatedAt timestamptz [not null]
+
+  indexes {
+    (workspaceId, email)
+  }
+}
+
+// ---------- Projects, boards, columns, tasks ----------
+
+Table Project {
+  id uuid [pk]
+  workspaceId uuid [not null]
+  name text [not null]
+  description text [not null, default: '']
+  createdAt timestamptz [not null, default: `now()`]
+  updatedAt timestamptz [not null]
+
+  indexes {
+    workspaceId
+  }
+}
+
+Table Board {
+  id uuid [pk]
+  projectId uuid [not null]
+  workspaceId uuid [not null, note: 'denormalized from Project']
+  name text [not null]
+  seq int [not null, default: 0, note: 'last boardSeq handed out; incremented first in every board write']
+  createdAt timestamptz [not null, default: `now()`]
+  updatedAt timestamptz [not null]
+
+  indexes {
+    projectId
+    workspaceId
+  }
+}
+
+Table "Column" {
+  id uuid [pk]
+  boardId uuid [not null]
+  name text [not null]
+  position text [not null, note: 'fractional key, COLLATE "C"']
+  version int [not null, default: 1]
+  createdAt timestamptz [not null, default: `now()`]
+  updatedAt timestamptz [not null]
+
+  indexes {
+    (boardId, position)
+  }
+}
+
+Table Task {
+  id uuid [pk]
+  workspaceId uuid [not null, note: 'denormalized; never changes']
+  boardId uuid [not null, note: 'denormalized; tasks cannot move between boards']
+  columnId uuid [not null]
+  title text [not null]
+  description text [not null, default: '']
+  position text [not null, note: 'fractional key, COLLATE "C"']
+  priority Priority [not null, default: 'NONE']
+  dueDate timestamptz
+  assigneeId uuid
+  creatorId uuid [not null]
+  version int [not null, default: 1]
+  deletedAt timestamptz [note: 'soft delete']
+  createdAt timestamptz [not null, default: `now()`]
+  updatedAt timestamptz [not null]
+  search tsvector [note: 'kept up to date by a trigger; GIN index']
+
+  indexes {
+    (columnId, position)
+    boardId
+    workspaceId
+    assigneeId
+    search [note: 'GIN']
+  }
+}
+
+// ---------- Task details ----------
+
+Table Label {
+  id uuid [pk]
+  workspaceId uuid [not null]
+  name text [not null]
+  color text [not null, note: '#rrggbb']
+  createdAt timestamptz [not null, default: `now()`]
+  updatedAt timestamptz [not null]
+
+  indexes {
+    (workspaceId, name) [unique]
+  }
+}
+
+Table TaskLabel {
+  taskId uuid [not null]
+  labelId uuid [not null]
+
+  indexes {
+    (taskId, labelId) [pk]
+    labelId
+  }
+}
+
+Table Comment {
+  id uuid [pk]
+  taskId uuid [not null]
+  authorId uuid [not null]
+  body text [not null]
+  createdAt timestamptz [not null, default: `now()`]
+  updatedAt timestamptz [not null]
+
+  indexes {
+    (taskId, createdAt)
+  }
+}
+
+// ---------- Activity log (audit log + event log) ----------
+
+Table ActivityEvent {
+  id uuid [pk]
+  workspaceId uuid [not null]
+  boardId uuid
+  boardSeq int
+  taskId uuid [note: 'set for task and comment events; no FK so it survives task removal']
+  actorId uuid [not null]
+  type text [not null, note: 'e.g. task.moved']
+  entityType text [not null, note: 'task | column | board | comment | label | member | invitation | project | workspace']
+  entityId uuid [not null]
+  entityVersion int [note: 'entity version AFTER this change']
+  changedFields "text[]" [not null, default: `'{}'`]
+  payload jsonb [not null, note: '{ before, after, meta, broadcast }']
+  clientMutationId uuid
+  undoOfId uuid [unique, note: 'at most one undo per event']
+  createdAt timestamptz [not null, default: `now()`]
+
+  indexes {
+    (boardId, boardSeq) [unique]
+    (workspaceId, createdAt, id) [note: 'createdAt DESC, id DESC: cursor pagination']
+    (entityId, entityVersion)
+    (taskId, createdAt) [note: 'createdAt DESC']
+    (actorId, createdAt) [note: 'createdAt DESC']
+  }
+}
+
+// ---------- Relationships ----------
+// Cascade everywhere except Task.assigneeId, which is set null when the user goes.
+
+Ref: RefreshToken.userId > User.id [delete: cascade]
+
+Ref: WorkspaceMember.workspaceId > Workspace.id [delete: cascade]
+Ref: WorkspaceMember.userId > User.id [delete: cascade]
+
+Ref: Invitation.workspaceId > Workspace.id [delete: cascade]
+Ref: Invitation.invitedById > User.id [delete: cascade]
+
+Ref: Project.workspaceId > Workspace.id [delete: cascade]
+
+Ref: Board.projectId > Project.id [delete: cascade]
+Ref: Board.workspaceId > Workspace.id [delete: cascade]
+
+Ref: "Column".boardId > Board.id [delete: cascade]
+
+Ref: Task.workspaceId > Workspace.id [delete: cascade]
+Ref: Task.boardId > Board.id [delete: cascade]
+Ref: Task.columnId > "Column".id [delete: cascade]
+Ref: Task.assigneeId > User.id [delete: set null]
+Ref: Task.creatorId > User.id [delete: cascade]
+
+Ref: Label.workspaceId > Workspace.id [delete: cascade]
+
+Ref: TaskLabel.taskId > Task.id [delete: cascade]
+Ref: TaskLabel.labelId > Label.id [delete: cascade]
+
+Ref: Comment.taskId > Task.id [delete: cascade]
+Ref: Comment.authorId > User.id [delete: cascade]
+
+Ref: ActivityEvent.workspaceId > Workspace.id [delete: cascade]
+Ref: ActivityEvent.boardId > Board.id [delete: cascade]
+Ref: ActivityEvent.actorId > User.id [delete: cascade]

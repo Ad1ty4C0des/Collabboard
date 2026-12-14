@@ -17,9 +17,13 @@
     "seed:search": "tsx --env-file=.env scripts/seed-search.ts",
     "seed:demo": "tsx --env-file=.env scripts/seed-demo.ts"
   },
+  "prisma": {
+    "seed": "tsx --env-file=.env prisma/seed.ts"
+  },
   "dependencies": {
     "@collabboard/shared": "*",
     "@prisma/client": "^6.19.3",
+    "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "express": "^5.3.0",
     "helmet": "^8.3.1",
