@@ -64,14 +64,17 @@ describe('errorHandler', () => {
       errorCode: 'VALIDATION_FAILED',
       message: 'A referenced resource does not exist',
     },
-  ])('maps Prisma $code to $status $errorCode', ({ code, status: expectedStatus, errorCode, message }) => {
-    const { req, res, next, status, json } = createMocks();
-    errorHandler(prismaError(code), req, res, next);
-    expect(status).toHaveBeenCalledWith(expectedStatus);
-    expect(json).toHaveBeenCalledWith({
-      error: { code: errorCode, message },
-    });
-  });
+  ])(
+    'maps Prisma $code to $status $errorCode',
+    ({ code, status: expectedStatus, errorCode, message }) => {
+      const { req, res, next, status, json } = createMocks();
+      errorHandler(prismaError(code), req, res, next);
+      expect(status).toHaveBeenCalledWith(expectedStatus);
+      expect(json).toHaveBeenCalledWith({
+        error: { code: errorCode, message },
+      });
+    },
+  );
 
   it('maps unexpected errors to 500 INTERNAL and logs them', () => {
     const { req, res, next, status, json } = createMocks();

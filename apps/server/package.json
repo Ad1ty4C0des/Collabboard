@@ -28,6 +28,7 @@
     "express": "^5.3.0",
     "helmet": "^8.3.1",
     "ioredis": "^5.11.1",
+    "jsonwebtoken": "^9.0.3",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "prisma": "^6.19.3",
@@ -36,6 +37,7 @@
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.2",
     "pino-pretty": "^13.2.0",

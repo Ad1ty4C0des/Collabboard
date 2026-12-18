@@ -37,11 +37,9 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
       return;
     }
     if (err.code === 'P2003') {
-      res
-        .status(400)
-        .json({
-          error: { code: 'VALIDATION_FAILED', message: 'A referenced resource does not exist' },
-        });
+      res.status(400).json({
+        error: { code: 'VALIDATION_FAILED', message: 'A referenced resource does not exist' },
+      });
       return;
     }
   }
