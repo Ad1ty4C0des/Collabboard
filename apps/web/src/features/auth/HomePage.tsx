@@ -12,7 +12,7 @@ function getInitials(name: string): string {
     .map((part) => part[0]?.toUpperCase() ?? '')
     .join('');
 }
-
+                                                           
 export function HomePage() {
   const { data: user } = useMe();
   const logoutMutation = useLogout();

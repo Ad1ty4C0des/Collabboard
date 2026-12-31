@@ -16,13 +16,7 @@ type AuthFormShellProps = {
   children: ReactNode;
 };
 
-export function AuthFormShell({
-  title,
-  description,
-  error,
-  footer,
-  children,
-}: AuthFormShellProps) {
+export function AuthFormShell({ title, description, error, footer, children }: AuthFormShellProps) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
       <div className="w-full max-w-sm space-y-6">

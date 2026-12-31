@@ -222,9 +222,9 @@ describe('auth integration', () => {
       const guestClient = request.agent(app);
       const guestRes = await guestClient.post('/api/auth/guest').send({});
       expect(guestRes.status).toBe(200);
-      expect(
-        (guestRes.body as { data: { user: { email: string } } }).data.user.email,
-      ).toBe('guest@collabboard.dev');
+      expect((guestRes.body as { data: { user: { email: string } } }).data.user.email).toBe(
+        'guest@collabboard.dev',
+      );
 
       const meRes = await guestClient.get('/api/auth/me');
       expect(meRes.status).toBe(200);

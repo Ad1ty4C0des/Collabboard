@@ -52,9 +52,7 @@ export function LoginPage() {
       await guestMutation.mutateAsync();
       void navigate(nextPath, { replace: true });
     } catch (err) {
-      setFormError(
-        err instanceof ApiError ? err.message : 'Demo login is unavailable right now.',
-      );
+      setFormError(err instanceof ApiError ? err.message : 'Demo login is unavailable right now.');
     }
   }
 

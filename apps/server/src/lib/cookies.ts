@@ -33,4 +33,3 @@ export function clearAuthCookies(res: Response): void {
   res.clearCookie(ACCESS_COOKIE, { ...BASE_OPTIONS, path: '/' });
   res.clearCookie(REFRESH_COOKIE, { ...BASE_OPTIONS, path: '/api/auth' });
 }
- 

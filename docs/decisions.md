@@ -49,3 +49,16 @@ Both start at 1 and increase on every write. Writes send the version the client 
 ### Denormalized `workspaceId` and `boardId`
 
 `Board.workspaceId`, `Task.workspaceId` and `Task.boardId` can be derived through joins, but they never change (tasks cannot move between boards). Storing them lets authorization find a resource's workspace in one lookup, and lets search filter by workspace without joining through boards and projects.
+
+## Authentication (Step 1.4)
+
+### Opaque, stateful refresh tokens with rotating families
+
+- **What:** Access tokens are stateless 15-minute HS256 JWTs carrying `sub` and `jti` (revoked `jti`s live in Redis until expiry on logout). Refresh tokens are 32-byte opaque random values stored as SHA-256 hashes in `RefreshToken`, grouped by `familyId`, and rotated on every refresh.
+- **Why:** Access tokens stay fast to verify without a DB lookup on every request, while hashed opaque refresh tokens enable indexed lookup, rotation, and whole-family revocation on reuse. The refresh cookie uses `Path=/api/auth` (instead of `/api/auth/refresh`) so `/api/auth/logout` can read and revoke its family while keeping the cookie off every other API endpoint.
+
+### 10-second `REFRESH_RACE` grace window
+
+- **What:** If a rotated refresh token (with `replacedById` set) is presented again within 10 seconds of `revokedAt`, the server returns `409 REFRESH_RACE` without clearing cookies or revoking the token family. After 10 seconds, reuse revokes the entire family and returns `401`.
+- **Why:** When two browser tabs refresh an expired access token at the same moment, one tab finishes first and writes the new cookie to the browser; the second tab receives `409` and retries cleanly instead of kicking the user out.
+- **Trade-off (accepted):** A stolen refresh token replayed within 10 seconds of a legitimate rotation is not detected as reuse. This narrow window is accepted because false-positive logouts across normal multi-tab browsing happen far more often, and any replay after 10 seconds still kills the entire session family.
